@@ -171,7 +171,8 @@ func TestFireflyPaymentBooking(t *testing.T) {
 		t.Fatalf("%d transactions in Firefly, want 1", len(tx))
 	}
 	got := tx[0]
-	if got.Type != "deposit" || got.Date != today() || got.Amount != "2000.00" {
+	// the date carries the booking time, not just the day
+	if got.Type != "deposit" || !strings.HasPrefix(got.Date, today()+" ") || len(got.Date) != 19 || got.Amount != "2000.00" {
 		t.Fatalf("deposit wrong: %+v", got)
 	}
 	if got.Description != "Rental Income" || got.SourceName != "Ana Marić" || got.DestinationID != "8" {

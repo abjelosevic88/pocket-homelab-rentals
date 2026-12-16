@@ -243,9 +243,11 @@ func (s *Server) bookFireflyPayment(ctx context.Context, st store.Settings, p *s
 	}
 	// a blank line keeps the disclaimer out of the bullet list in markdown
 	lines = append(lines, "", "*Added by Pocket Rentals*")
+	// Firefly stores the date as a datetime: send the booking time with it,
+	// or the transaction lands at 00:00:00.
 	tx := map[string]any{
 		"type":           "deposit",
-		"date":           p.Date,
+		"date":           p.Date + " " + time.Now().Format("15:04:05"),
 		"amount":         fireflyAmount(p.Amount),
 		"description":    firstNonEmpty(strings.TrimSpace(st.FireflyDescription), DefaultFireflyDescription),
 		"source_name":    firstNonEmpty(who, "Tenant"),
