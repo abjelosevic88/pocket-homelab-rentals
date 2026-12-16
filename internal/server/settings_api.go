@@ -56,6 +56,17 @@ func (s *Server) publicSettings(ctx context.Context, u *store.User, st store.Set
 		}
 		out[a.slug+"_open_url"] = public
 	}
+	fc := st.Conns["firefly"]
+	out["firefly_url"] = fc.URL
+	out["firefly_token"] = mask(fc.Token)
+	out["firefly_configured"] = fc.URL != "" && fc.Token != ""
+	out["firefly_description"] = firstNonEmpty(strings.TrimSpace(st.FireflyDescription), DefaultFireflyDescription)
+	out["firefly_category"] = st.FireflyCategory
+	tags := st.FireflyTags
+	if tags == nil {
+		tags = []string{}
+	}
+	out["firefly_tags"] = tags
 	return out
 }
 
@@ -207,6 +218,33 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			cur.Conns[a.slug] = c
 		}
 	}
+	// Firefly III is no Pocket app: its connection is direct only (instance
+	// URL + personal access token), stored under its own key in Conns.
+	if keys["firefly_url"] || keys["firefly_token"] {
+		c := cur.Conns["firefly"]
+		url("firefly_url", &c.URL, inMap["firefly_url"])
+		secret("firefly_token", &c.Token, inMap["firefly_token"])
+		c.Mode = modeDirect
+		cur.Conns["firefly"] = c
+	}
+	// what rent booked in Firefly III looks like: description, category
+	// and tags come from here.
+	if keys["firefly_description"] {
+		cur.FireflyDescription = clip(strings.TrimSpace(in.FireflyDescription), 1000)
+	}
+	if keys["firefly_category"] && in.FireflyCategory >= 0 {
+		cur.FireflyCategory = in.FireflyCategory
+	}
+	if keys["firefly_tags"] {
+		tags, seen := []string{}, map[string]bool{}
+		for _, t := range in.FireflyTags {
+			if t = strings.TrimSpace(t); t != "" && !seen[strings.ToLower(t)] {
+				seen[strings.ToLower(t)] = true
+				tags = append(tags, t)
+			}
+		}
+		cur.FireflyTags = tags
+	}
 	if keys["ai_provider"] {
 		if !validAIProvider(in.AIProvider) {
 			bad("AI is automatic, Pocket AI or OpenAI")
@@ -296,6 +334,19 @@ func (s *Server) handleIntegrationTest(w http.ResponseWriter, r *http.Request) {
 			var v string
 			if v, err = conn.client.Health(ctx); err == nil {
 				msg = fmt.Sprintf("%s %s, %s", a.name, v, how)
+			}
+		}
+	} else if in.Which == "firefly" {
+		// Firefly III speaks bearer-token JSON at /api/v1; listing its
+		// accounts proves the instance URL and the token in one go.
+		c := st.Conns["firefly"]
+		base, tok := urlOr(c.URL), keyOr(c.Token)
+		if base == "" || tok == "" {
+			err = &userErr{"set the Firefly III URL and a personal access token first"}
+		} else {
+			var v any
+			if err = pocket.New(base, tok, 15*time.Second).Do(ctx, http.MethodGet, "/api/v1/accounts", nil, nil, &v); err == nil {
+				msg = "Firefly III: the token works"
 			}
 		}
 	} else if in.Which == "openai" {

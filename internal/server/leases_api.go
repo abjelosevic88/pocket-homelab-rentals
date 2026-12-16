@@ -766,14 +766,15 @@ func (s *Server) handleDeleteCharge(w http.ResponseWriter, r *http.Request) {
 // ---- payments ----
 
 type paymentIn struct {
-	Date       *string `json:"date"`
-	Amount     *int64  `json:"amount"`
-	Method     *string `json:"method"`
-	Note       *string `json:"note"`
-	Money      *bool   `json:"money"`        // book it in Pocket Money (default: the setting)
-	AccountID  int64   `json:"account_id"`   // the account to book it on
-	MoneyTxRef *string `json:"money_tx_ref"` // or: it is this transaction already in Pocket Money
-	ClientKey  string  `json:"client_key"`
+	Date           *string `json:"date"`
+	Amount         *int64  `json:"amount"`
+	Method         *string `json:"method"`
+	Note           *string `json:"note"`
+	Money          *bool   `json:"money"`           // book it in Pocket Money (default: the setting)
+	AccountID      int64   `json:"account_id"`      // the account to book it on
+	FireflyAccount string  `json:"firefly_account"` // the Firefly III asset account to book a deposit on
+	MoneyTxRef     *string `json:"money_tx_ref"`    // or: it is this transaction already in Pocket Money
+	ClientKey      string  `json:"client_key"`
 }
 
 func (in paymentIn) apply(p *store.Payment) error {
@@ -848,6 +849,9 @@ func (s *Server) addPayment(ctx context.Context, uid int64, l *store.Lease, in p
 	}
 	if !p.MoneyFound && book && app == "" {
 		out["money"] = s.bookPayment(ctx, uid, p, l, in.AccountID)
+	}
+	if ff := strings.TrimSpace(in.FireflyAccount); ff != "" && app == "" {
+		out["firefly"] = s.bookFireflyPayment(ctx, st, p, l, ff)
 	}
 	full, _, _, err := s.leaseFull(ctx, uid, l.ID)
 	if err == nil {

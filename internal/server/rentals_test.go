@@ -22,7 +22,7 @@ func alicePlace(a *app) (prop, unit, lease string) {
 	start := store.AddDays(today()[:8]+"01", 0)
 	start = monthsAgo(start, 2)
 	l := a.expect(201, a.alice, "POST", "/api/v1/leases", map[string]any{"unit_id": num(u, "id"), "start_date": start,
-		"tenants": []map[string]any{{"name": "Ana Marić", "email": "ana@example.com"}}})
+		"tenants": []map[string]any{{"name": "Ana Marić", "email": "ana@example.com", "phone": "+385 91 234 5678"}}})
 	return id(pr), id(u), id(l["lease"].(map[string]any))
 }
 

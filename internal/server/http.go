@@ -135,6 +135,9 @@ func (s *Server) Router() http.Handler {
 				// the other Pocket apps
 				r.Get("/apps", s.handleApps)
 				r.Get("/apps/options/{what}", s.handleAppOptions)
+				r.Get("/firefly/accounts", s.handleFireflyAccounts)
+				r.Get("/firefly/categories", s.handleFireflyCategories)
+				r.Get("/firefly/tags", s.handleFireflyTags)
 				r.Get("/apps/contacts", s.handleContactSearch)
 				r.Get("/apps/documents", s.handleDocumentSearch)
 

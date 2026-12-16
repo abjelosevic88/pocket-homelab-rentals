@@ -399,6 +399,11 @@ type Settings struct {
 	// Each sibling Pocket app, by slug.
 	Conns map[string]Conn `json:"conns"`
 
+	// Firefly III: what rent booked there looks like.
+	FireflyDescription string   `json:"firefly_description"` // description on booked deposits ("" = "Rental Income")
+	FireflyCategory    int64    `json:"firefly_category"`    // Firefly category for booked deposits (0 = none)
+	FireflyTags        []string `json:"firefly_tags"`        // tag names on booked deposits
+
 	// AI: Pocket AI through Core, or an OpenAI-compatible API with the
 	// person's own key.
 	AIProvider    string `json:"ai_provider"` // auto | pocket | openai

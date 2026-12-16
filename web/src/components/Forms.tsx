@@ -344,7 +344,7 @@ export function PaymentForm({ initial = {}, onClose, onSaved }: { initial?: Init
   const { data: leases } = useAsync(() => api.get<Lease[]>(`${V1}/leases?status=active`), [])
   const [leaseID, setLeaseID] = useState(num(initial.lease_id))
   const lease = leases?.find(l => l.id === leaseID)
-  const [f, setF] = useState({ date: todayISO(), amount: initial.amount ? fromCents(num(initial.amount)) : '', method: 'bank', note: '', money: !!settings?.money_book, account: '' })
+  const [f, setF] = useState({ date: todayISO(), amount: initial.amount ? fromCents(num(initial.amount)) : '', method: 'bank', note: '', money: !!settings?.money_book, account: '', firefly: '' })
   const [busy, setBusy] = useState(false)
   const [found, setFound] = useState<Suggestion[] | null>(null)
   useEffect(() => {
@@ -358,15 +358,21 @@ export function PaymentForm({ initial = {}, onClose, onSaved }: { initial?: Init
     return () => { alive = false }
   }, [leaseID, moneyRead.ok, settings?.money_match])
   const { data: accounts } = useAsync(() => money.ok && f.money ? api.get<{ id: number; name: string; currency: string }[]>(`${V1}/apps/options/accounts`).catch(() => []) : Promise.resolve([]), [money.ok, f.money])
+  const fireflyOn = !!settings?.firefly_configured
+  const { data: ffAccounts } = useAsync(() => fireflyOn ? api.get<{ id: string; name: string; currency: string }[]>(`${V1}/firefly/accounts`).catch(() => []) : Promise.resolve([]), [fireflyOn])
   const done = (msg: string) => { announceChange(); toast(msg); onSaved?.(); onClose() }
   const save = async (e?: React.FormEvent) => {
     e?.preventDefault()
     if (!lease) return
     setBusy(true)
     try {
-      const r = await api.post<{ money?: { ok: boolean; error?: string; account?: string } }>(`${V1}/leases/${lease.id}/payments`, { date: f.date, amount: toCents(f.amount), method: f.method, note: f.note, money: money.ok && f.money, account_id: Number(f.account) || 0 })
+      const r = await api.post<{ money?: { ok: boolean; error?: string; account?: string }; firefly?: { ok: boolean; error?: string } }>(`${V1}/leases/${lease.id}/payments`, { date: f.date, amount: toCents(f.amount), method: f.method, note: f.note, money: money.ok && f.money, account_id: Number(f.account) || 0, firefly_account: f.firefly })
       if (r.money && !r.money.ok) toast(`Recorded here; Pocket Money: ${r.money.error}`, 'err')
-      done(r.money?.ok ? `Recorded, and booked on ${r.money.account}` : 'Recorded')
+      if (r.firefly && !r.firefly.ok) toast(`Recorded here; Firefly III: ${r.firefly.error}`, 'err')
+      const bits: string[] = []
+      if (r.money?.ok) bits.push(`booked on ${r.money.account}`)
+      if (r.firefly?.ok) bits.push('booked in Firefly III')
+      done(bits.length ? `Recorded, and ${bits.join(' and ')}` : 'Recorded')
     } catch (err) { toast(errMsg(err), 'err') } finally { setBusy(false) }
   }
   const match = async (s: Suggestion) => {
@@ -404,6 +410,12 @@ export function PaymentForm({ initial = {}, onClose, onSaved }: { initial?: Init
           {money.ok && f.money && (accounts || []).length > 0 && <Select ariaLabel="Account" value={f.account || String(settings?.money_account || '')} onChange={v => setF({ ...f, account: v })} placeholder="Your everyday account" options={(accounts || []).map(a => ({ value: String(a.id), label: a.name, hint: a.currency }))} />}
           <MoneyOff ok={money.ok || money.loading} state={money.app?.state} />
         </div>
+        {fireflyOn && <div className="money-opt">
+          <Field label="Firefly III" group help="The rent goes in as a deposit on the chosen asset account, with the tenant as its source.">
+            <Select ariaLabel="Firefly III account" value={f.firefly} onChange={v => setF({ ...f, firefly: v })} placeholder="Select an account" clearLabel="No Firefly III entry"
+              options={(ffAccounts || []).map(a => ({ value: a.id, label: a.name, hint: a.currency }))} />
+          </Field>
+        </div>}
       </form>
     </Modal>
   )
