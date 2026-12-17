@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,9 +25,10 @@ import (
 // source, the chosen asset account the destination.
 
 type fireflyResult struct {
-	OK    bool   `json:"ok"`
-	TxID  string `json:"tx_id,omitempty"` // the transaction group id Firefly answered with
-	Error string `json:"error,omitempty"`
+	OK      bool   `json:"ok"`
+	TxID    string `json:"tx_id,omitempty"` // the transaction group id Firefly answered with
+	Skipped bool   `json:"skipped,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 // DefaultFireflyDescription is the description booked rents get until the
@@ -87,6 +89,21 @@ func (c *fireflyConn) do(ctx context.Context, method, path string, q url.Values,
 	return json.NewDecoder(res.Body).Decode(v)
 }
 
+// fireflyStatusError carries Firefly's HTTP status, so a caller can tell a
+// transaction that is no longer there from a request that failed.
+type fireflyStatusError struct {
+	Code int
+	Msg  string
+}
+
+func (e *fireflyStatusError) Error() string { return e.Msg }
+
+// fireflyNotFound says whether Firefly answered that the thing is gone.
+func fireflyNotFound(err error) bool {
+	var e *fireflyStatusError
+	return errors.As(err, &e) && e.Code == http.StatusNotFound
+}
+
 // fireflyError turns Firefly's answer into something a person can act on:
 // a 422 carries the validation message Firefly wrote.
 func fireflyError(res *http.Response) error {
@@ -115,7 +132,7 @@ func fireflyError(res *http.Response) error {
 	if msg == "" {
 		msg = res.Status
 	}
-	return fmt.Errorf("HTTP %d: %s", res.StatusCode, msg)
+	return &fireflyStatusError{Code: res.StatusCode, Msg: fmt.Sprintf("HTTP %d: %s", res.StatusCode, msg)}
 }
 
 // fireflyAmount turns the cents the app stores into the decimal string
@@ -206,16 +223,12 @@ func (s *Server) handleFireflyTags(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// bookFireflyPayment records the rent as a deposit in Firefly III. The
-// amount lands on the chosen asset account, with the tenant as its source,
-// the tenant and property details in the notes, and the description,
-// category and tags from the person's settings. Firefly wants the
-// transaction wrapped in a "transactions" array (it supports splits).
-func (s *Server) bookFireflyPayment(ctx context.Context, st store.Settings, p *store.Payment, l *store.Lease, accountID string) fireflyResult {
-	c := fireflyConnFor(st)
-	if c == nil {
-		return fireflyResult{Error: "Firefly III is not set up (Settings > Connected apps)"}
-	}
+// fireflyPaymentTx is the deposit a rent is booked as: the amount on the
+// chosen asset account, the tenant as its source, the tenant and property
+// details in the notes, and the description, category and tags from the
+// person's settings. Firefly renders the notes as markdown: one "- " bullet
+// per line, the disclaimer in italics at the end.
+func fireflyPaymentTx(st store.Settings, p *store.Payment, l *store.Lease) map[string]any {
 	who := tenantNames(l.Tenants)
 	email, phone := "", ""
 	for _, t := range l.Tenants {
@@ -226,8 +239,6 @@ func (s *Server) bookFireflyPayment(ctx context.Context, st store.Settings, p *s
 			phone = t.Phone
 		}
 	}
-	// Firefly renders the notes as markdown: one "- " bullet per line,
-	// the disclaimer in italics at the end.
 	lines := []string{}
 	if who != "" {
 		lines = append(lines, "- Tenant: "+who)
@@ -246,13 +257,12 @@ func (s *Server) bookFireflyPayment(ctx context.Context, st store.Settings, p *s
 	// Firefly stores the date as a datetime: send the booking time with it,
 	// or the transaction lands at 00:00:00.
 	tx := map[string]any{
-		"type":           "deposit",
-		"date":           p.Date + " " + time.Now().Format("15:04:05"),
-		"amount":         fireflyAmount(p.Amount),
-		"description":    firstNonEmpty(strings.TrimSpace(st.FireflyDescription), DefaultFireflyDescription),
-		"source_name":    firstNonEmpty(who, "Tenant"),
-		"destination_id": accountID,
-		"notes":          clip(strings.Join(lines, "\n"), 1000),
+		"type":        "deposit",
+		"date":        p.Date + " " + time.Now().Format("15:04:05"),
+		"amount":      fireflyAmount(p.Amount),
+		"description": firstNonEmpty(strings.TrimSpace(st.FireflyDescription), DefaultFireflyDescription),
+		"source_name": firstNonEmpty(who, "Tenant"),
+		"notes":       clip(strings.Join(lines, "\n"), 1000),
 	}
 	if st.FireflyCategory > 0 {
 		tx["category_id"] = st.FireflyCategory
@@ -260,6 +270,23 @@ func (s *Server) bookFireflyPayment(ctx context.Context, st store.Settings, p *s
 	if len(st.FireflyTags) > 0 {
 		tx["tags"] = st.FireflyTags
 	}
+	return tx
+}
+
+// bookFireflyPayment records the rent as a deposit in Firefly III and
+// remembers the transaction on the payment, the way Pocket Money does: a
+// payment that already has one is never booked twice. Firefly wants the
+// transaction wrapped in a "transactions" array (it supports splits).
+func (s *Server) bookFireflyPayment(ctx context.Context, st store.Settings, p *store.Payment, l *store.Lease, accountID string) fireflyResult {
+	if p.FireflyTxRef != "" {
+		return fireflyResult{OK: true, Skipped: true}
+	}
+	c := fireflyConnFor(st)
+	if c == nil {
+		return fireflyResult{Error: "Firefly III is not set up (Settings > Connected apps)"}
+	}
+	tx := fireflyPaymentTx(st, p, l)
+	tx["destination_id"] = accountID
 	body := map[string]any{"transactions": []map[string]any{tx}}
 	var resp struct {
 		Data struct {
@@ -271,5 +298,54 @@ func (s *Server) bookFireflyPayment(ctx context.Context, st store.Settings, p *s
 	if err := c.do(cctx, http.MethodPost, "/api/v1/transactions", nil, body, &resp); err != nil {
 		return fireflyResult{Error: err.Error()}
 	}
+	p.FireflyTxRef = resp.Data.ID
+	_ = s.store.UpdatePayment(ctx, p)
 	return fireflyResult{OK: true, TxID: resp.Data.ID}
+}
+
+// syncPaymentFirefly carries an edited payment over to its Firefly III
+// transaction. The account stays as it was booked: Firefly keeps the fields
+// a request does not send.
+func (s *Server) syncPaymentFirefly(ctx context.Context, st store.Settings, p *store.Payment, l *store.Lease) fireflyResult {
+	if p.FireflyTxRef == "" {
+		return fireflyResult{OK: true, Skipped: true}
+	}
+	c := fireflyConnFor(st)
+	if c == nil {
+		return fireflyResult{Error: "Firefly III is not set up (Settings > Connected apps)"}
+	}
+	body := map[string]any{"transactions": []map[string]any{fireflyPaymentTx(st, p, l)}}
+	cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	err := c.do(cctx, http.MethodPut, "/api/v1/transactions/"+p.FireflyTxRef, nil, body, nil)
+	if fireflyNotFound(err) {
+		p.FireflyTxRef = ""
+		_ = s.store.UpdatePayment(ctx, p)
+		return fireflyResult{OK: true, Skipped: true}
+	}
+	if err != nil {
+		return fireflyResult{Error: err.Error()}
+	}
+	return fireflyResult{OK: true, TxID: p.FireflyTxRef}
+}
+
+// unbookFirefly removes the Firefly III transaction a payment was booked as.
+func (s *Server) unbookFirefly(ctx context.Context, st store.Settings, ref string) fireflyResult {
+	if ref == "" {
+		return fireflyResult{OK: true, Skipped: true}
+	}
+	c := fireflyConnFor(st)
+	if c == nil {
+		return fireflyResult{Error: "Firefly III is not set up (Settings > Connected apps)"}
+	}
+	cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	err := c.do(cctx, http.MethodDelete, "/api/v1/transactions/"+ref, nil, nil, nil)
+	if fireflyNotFound(err) {
+		return fireflyResult{OK: true, Skipped: true}
+	}
+	if err != nil {
+		return fireflyResult{Error: err.Error()}
+	}
+	return fireflyResult{OK: true}
 }

@@ -58,7 +58,7 @@ export interface Charge {
   amount: number; currency: string; waived: boolean; invoice_ref: string; note: string; created_at: string; paid: number; state: ChargeState; paid_on?: string
 }
 
-export interface Payment { id: number; lease_id: number; date: string; amount: number; currency: string; method: 'bank' | 'cash' | 'card' | 'other'; note: string; money_tx_ref: string; money_found: boolean; source_app: string; created_at: string; money_url?: string }
+export interface Payment { id: number; lease_id: number; date: string; amount: number; currency: string; method: 'bank' | 'cash' | 'card' | 'other'; note: string; money_tx_ref: string; money_found: boolean; firefly_tx_ref: string; source_app: string; created_at: string; money_url?: string; firefly_url?: string }
 
 export type Priority = 'low' | 'normal' | 'urgent'
 export type RequestStatus = 'new' | 'planned' | 'in_progress' | 'waiting' | 'done' | 'cancelled'

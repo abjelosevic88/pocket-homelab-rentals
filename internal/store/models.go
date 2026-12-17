@@ -186,21 +186,23 @@ type Charge struct {
 
 // Payment is money in from a lease.
 type Payment struct {
-	ID         int64  `json:"id"`
-	UserID     int64  `json:"-"`
-	LeaseID    int64  `json:"lease_id"`
-	Date       string `json:"date"`
-	Amount     int64  `json:"amount"`
-	Currency   string `json:"currency"`
-	Method     string `json:"method"`
-	Note       string `json:"note"`
-	MoneyTxRef string `json:"money_tx_ref"`
-	MoneyFound bool   `json:"money_found"`
-	SourceApp  string `json:"source_app"`
-	ClientKey  string `json:"-"`
-	CreatedAt  string `json:"created_at"`
+	ID           int64  `json:"id"`
+	UserID       int64  `json:"-"`
+	LeaseID      int64  `json:"lease_id"`
+	Date         string `json:"date"`
+	Amount       int64  `json:"amount"`
+	Currency     string `json:"currency"`
+	Method       string `json:"method"`
+	Note         string `json:"note"`
+	MoneyTxRef   string `json:"money_tx_ref"`
+	MoneyFound   bool   `json:"money_found"`
+	FireflyTxRef string `json:"firefly_tx_ref"`
+	SourceApp    string `json:"source_app"`
+	ClientKey    string `json:"-"`
+	CreatedAt    string `json:"created_at"`
 
-	MoneyURL string `json:"money_url,omitempty"`
+	MoneyURL   string `json:"money_url,omitempty"`
+	FireflyURL string `json:"firefly_url,omitempty"`
 }
 
 // Request is a repair or something to fix.

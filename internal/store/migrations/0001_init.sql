@@ -180,6 +180,8 @@ CREATE UNIQUE INDEX charges_period ON charges(lease_id, kind, period) WHERE peri
 -- Money in from a lease. Payments pay the oldest charges first.
 -- money_tx_ref = the transaction in Pocket Money: booked from here, or
 -- found there (money_found = 1, never booked twice).
+-- firefly_tx_ref = the transaction group in Firefly III the rent was
+-- booked as ("" = not booked there).
 CREATE TABLE payments (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -191,6 +193,7 @@ CREATE TABLE payments (
   note         TEXT NOT NULL DEFAULT '',
   money_tx_ref TEXT NOT NULL DEFAULT '',
   money_found  INTEGER NOT NULL DEFAULT 0,
+  firefly_tx_ref TEXT NOT NULL DEFAULT '',
   source_app   TEXT NOT NULL DEFAULT '',
   client_key   TEXT NOT NULL DEFAULT '',
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))

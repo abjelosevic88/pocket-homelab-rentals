@@ -411,9 +411,13 @@ func (s *Server) respondLease(w http.ResponseWriter, r *http.Request, id int64, 
 		return
 	}
 	moneyBase := s.siblingLink(ctx, uid, appMoney, "")
+	ffBase := strings.TrimRight(s.settingsOf(ctx, uid).Conns["firefly"].URL, "/")
 	for _, p := range ps {
 		if p.MoneyTxRef != "" && moneyBase != "" {
 			p.MoneyURL = moneyBase + "/transactions/" + p.MoneyTxRef
+		}
+		if p.FireflyTxRef != "" && ffBase != "" {
+			p.FireflyURL = ffBase + "/transactions/" + p.FireflyTxRef
 		}
 	}
 	tl, _ := s.store.ListTimeline(ctx, uid, store.TimelineFilter{LeaseID: id, Limit: 200})
@@ -885,9 +889,14 @@ func (s *Server) handleUpdatePayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"payment": p}
-	if p.MoneyTxRef != "" && !p.MoneyFound {
+	if (p.MoneyTxRef != "" && !p.MoneyFound) || p.FireflyTxRef != "" {
 		if l, err := s.store.GetLease(ctx, uid, p.LeaseID); err == nil {
-			out["money"] = s.syncPaymentMoney(ctx, uid, p, l)
+			if p.MoneyTxRef != "" && !p.MoneyFound {
+				out["money"] = s.syncPaymentMoney(ctx, uid, p, l)
+			}
+			if p.FireflyTxRef != "" {
+				out["firefly"] = s.syncPaymentFirefly(ctx, s.settingsOf(ctx, uid), p, l)
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -904,6 +913,9 @@ func (s *Server) handleDeletePayment(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"deleted": true}
 	if p.MoneyTxRef != "" && !p.MoneyFound && queryBool(r, "money") {
 		out["money"] = s.unbookTx(ctx, uid, p.MoneyTxRef)
+	}
+	if p.FireflyTxRef != "" && queryBool(r, "firefly") {
+		out["firefly"] = s.unbookFirefly(ctx, s.settingsOf(ctx, uid), p.FireflyTxRef)
 	}
 	if err := s.store.DeletePayment(ctx, uid, p.ID); err != nil {
 		s.fail(w, err, "payment")

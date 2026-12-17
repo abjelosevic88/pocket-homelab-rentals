@@ -365,12 +365,12 @@ func (s *Store) DropRentAfter(ctx context.Context, uid, leaseID int64, day strin
 
 // ---- payments ----
 
-const paymentCols = `id, user_id, lease_id, date, amount, currency, method, note, money_tx_ref, money_found, source_app, client_key, created_at`
+const paymentCols = `id, user_id, lease_id, date, amount, currency, method, note, money_tx_ref, money_found, firefly_tx_ref, source_app, client_key, created_at`
 
 func scanPayment(sc interface{ Scan(...any) error }) (*Payment, error) {
 	p := &Payment{}
 	var found int
-	err := sc.Scan(&p.ID, &p.UserID, &p.LeaseID, &p.Date, &p.Amount, &p.Currency, &p.Method, &p.Note, &p.MoneyTxRef, &found, &p.SourceApp, &p.ClientKey, &p.CreatedAt)
+	err := sc.Scan(&p.ID, &p.UserID, &p.LeaseID, &p.Date, &p.Amount, &p.Currency, &p.Method, &p.Note, &p.MoneyTxRef, &found, &p.FireflyTxRef, &p.SourceApp, &p.ClientKey, &p.CreatedAt)
 	p.MoneyFound = found == 1
 	return p, err
 }
@@ -421,8 +421,8 @@ func (s *Store) PaymentByMoney(ctx context.Context, uid int64, ref string) (*Pay
 
 // AddPayment records money in.
 func (s *Store) AddPayment(ctx context.Context, p *Payment) error {
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO payments (user_id, lease_id, date, amount, currency, method, note, money_tx_ref, money_found, source_app, client_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.UserID, p.LeaseID, p.Date, p.Amount, p.Currency, p.Method, p.Note, p.MoneyTxRef, boolInt(p.MoneyFound), p.SourceApp, p.ClientKey)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO payments (user_id, lease_id, date, amount, currency, method, note, money_tx_ref, money_found, firefly_tx_ref, source_app, client_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.UserID, p.LeaseID, p.Date, p.Amount, p.Currency, p.Method, p.Note, p.MoneyTxRef, boolInt(p.MoneyFound), p.FireflyTxRef, p.SourceApp, p.ClientKey)
 	if err != nil {
 		return conflict(err)
 	}
@@ -433,8 +433,8 @@ func (s *Store) AddPayment(ctx context.Context, p *Payment) error {
 
 // UpdatePayment saves a payment.
 func (s *Store) UpdatePayment(ctx context.Context, p *Payment) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE payments SET date = ?, amount = ?, currency = ?, method = ?, note = ?, money_tx_ref = ?, money_found = ? WHERE user_id = ? AND id = ?`,
-		p.Date, p.Amount, p.Currency, p.Method, p.Note, p.MoneyTxRef, boolInt(p.MoneyFound), p.UserID, p.ID)
+	res, err := s.DB.ExecContext(ctx, `UPDATE payments SET date = ?, amount = ?, currency = ?, method = ?, note = ?, money_tx_ref = ?, money_found = ?, firefly_tx_ref = ? WHERE user_id = ? AND id = ?`,
+		p.Date, p.Amount, p.Currency, p.Method, p.Note, p.MoneyTxRef, boolInt(p.MoneyFound), p.FireflyTxRef, p.UserID, p.ID)
 	return affected(res, err)
 }
 
