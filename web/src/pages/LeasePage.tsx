@@ -43,7 +43,7 @@ export default function LeasePage() {
   const hidden = charges.length - shown.length
   const active = l.status === 'active'
   const waive = async (c: Charge, v: boolean) => { try { await api.put(`${V1}/charges/${c.id}`, { waived: v }); reload(); announceChange() } catch (e) { toast(errMsg(e), 'err') } }
-  const delPayment = async (p: Payment) => { const q = [p.money_tx_ref && !p.money_found ? 'money=1' : '', p.firefly_tx_ref ? 'firefly=1' : ''].filter(Boolean); try { await api.del(`${V1}/payments/${p.id}${q.length ? '?' + q.join('&') : ''}`); reload(); announceChange() } catch (e) { toast(errMsg(e), 'err') } }
+  const delPayment = async (p: Payment) => { const q = [p.money_tx_ref && !p.money_found ? 'money=1' : '', p.firefly_tx_ref ? 'firefly=1' : ''].filter(Boolean); try { const r = await api.del<{ money?: { ok: boolean; error?: string }; firefly?: { ok: boolean; error?: string } }>(`${V1}/payments/${p.id}${q.length ? '?' + q.join('&') : ''}`); if (r.money && !r.money.ok) toast(`Deleted here; Pocket Money: ${r.money.error}`, 'err'); if (r.firefly && !r.firefly.ok) toast(`Deleted here; Firefly III: ${r.firefly.error}`, 'err'); reload(); announceChange() } catch (e) { toast(errMsg(e), 'err') } }
   const bookPayment = async (p: Payment) => { try { const r = await api.post<{ ok: boolean; error?: string; account?: string }>(`${V1}/payments/${p.id}/money`, {}); if (r.ok) toast(`Booked on ${r.account || 'your account'}`); else toast(r.error || 'Not booked', 'err'); reload() } catch (e) { toast(errMsg(e), 'err') } }
   const money = appState('money', 'transactions:write')
   const more: MenuItem[] = [
