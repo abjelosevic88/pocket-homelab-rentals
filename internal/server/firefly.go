@@ -263,6 +263,7 @@ func fireflyPaymentTx(st store.Settings, p *store.Payment, l *store.Lease) map[s
 		"description": firstNonEmpty(strings.TrimSpace(st.FireflyDescription), DefaultFireflyDescription),
 		"source_name": firstNonEmpty(who, "Tenant"),
 		"notes":       clip(strings.Join(lines, "\n"), 1000),
+		"external_id": fmt.Sprintf("rentals:payment:%d", p.ID),
 	}
 	if st.FireflyCategory > 0 {
 		tx["category_id"] = st.FireflyCategory

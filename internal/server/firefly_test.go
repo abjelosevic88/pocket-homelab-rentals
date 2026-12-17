@@ -22,6 +22,7 @@ type ffTx struct {
 	Notes         string   `json:"notes"`
 	CategoryID    int64    `json:"category_id"`
 	Tags          []string `json:"tags"`
+	ExternalID    string   `json:"external_id"`
 }
 
 // fakeFF is what the fake Firefly III saw: what was booked, updated and
@@ -232,7 +233,8 @@ func TestFireflyPaymentBooking(t *testing.T) {
 		t.Fatalf("expected the deposit booked, got %v", out["firefly"])
 	}
 	// the payment remembers the transaction it was booked as
-	if payment := out["payment"].(map[string]any); payment["firefly_tx_ref"] != "42" {
+	payment := out["payment"].(map[string]any)
+	if payment["firefly_tx_ref"] != "42" {
 		t.Fatalf("the payment should carry the transaction id, got %v", payment["firefly_tx_ref"])
 	}
 	tx := f.Booked()
@@ -240,6 +242,10 @@ func TestFireflyPaymentBooking(t *testing.T) {
 		t.Fatalf("%d transactions in Firefly, want 1", len(tx))
 	}
 	got := tx[0]
+	// the transaction carries the payment's external id, the Pocket Money pattern
+	if got.ExternalID != "rentals:payment:"+id(payment) {
+		t.Fatalf("external_id wrong: %q", got.ExternalID)
+	}
 	// the date carries the booking time, not just the day
 	if got.Type != "deposit" || !strings.HasPrefix(got.Date, today()+" ") || len(got.Date) != 19 || got.Amount != "2000.00" {
 		t.Fatalf("deposit wrong: %+v", got)
@@ -383,6 +389,10 @@ func TestFireflyPaymentSyncAndDelete(t *testing.T) {
 	ups := f.Updated()
 	if len(ups) != 1 || ups[0].Amount != "2500.00" || ups[0].DestinationID != "" {
 		t.Fatalf("the update did not reach Firefly right: %+v", ups)
+	}
+	// the update re-sends the same external id
+	if ups[0].ExternalID != "rentals:payment:"+pid {
+		t.Fatalf("the update should keep the external id, got %q", ups[0].ExternalID)
 	}
 	p, err = a.st.GetPayment(ctx, uid, n(pid))
 	if err != nil {
