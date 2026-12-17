@@ -45,12 +45,19 @@ type fireflyConn struct {
 	http  *http.Client
 }
 
-func fireflyConnFor(st store.Settings) *fireflyConn {
-	c := st.Conns["firefly"]
-	if strings.TrimSpace(c.URL) == "" || strings.TrimSpace(c.Token) == "" {
+// newFireflyConn is a Firefly III connection for the given instance URL and
+// token; nil when either is missing.
+func newFireflyConn(base, token string) *fireflyConn {
+	base, token = strings.TrimRight(strings.TrimSpace(base), "/"), strings.TrimSpace(token)
+	if base == "" || token == "" {
 		return nil
 	}
-	return &fireflyConn{base: strings.TrimRight(strings.TrimSpace(c.URL), "/"), token: strings.TrimSpace(c.Token), http: &http.Client{Timeout: 15 * time.Second}}
+	return &fireflyConn{base: base, token: token, http: &http.Client{Timeout: 15 * time.Second}}
+}
+
+func fireflyConnFor(st store.Settings) *fireflyConn {
+	c := st.Conns["firefly"]
+	return newFireflyConn(c.URL, c.Token)
 }
 
 func (c *fireflyConn) do(ctx context.Context, method, path string, q url.Values, body, v any) error {

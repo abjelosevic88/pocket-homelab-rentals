@@ -338,14 +338,15 @@ func (s *Server) handleIntegrationTest(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if in.Which == "firefly" {
 		// Firefly III speaks bearer-token JSON at /api/v1; listing its
-		// accounts proves the instance URL and the token in one go.
+		// accounts proves the instance URL and the token in one go. The
+		// Firefly client reads its errors, so a failing test says why.
 		c := st.Conns["firefly"]
-		base, tok := urlOr(c.URL), keyOr(c.Token)
-		if base == "" || tok == "" {
+		fc := newFireflyConn(urlOr(c.URL), keyOr(c.Token))
+		if fc == nil {
 			err = &userErr{"set the Firefly III URL and a personal access token first"}
 		} else {
 			var v any
-			if err = pocket.New(base, tok, 15*time.Second).Do(ctx, http.MethodGet, "/api/v1/accounts", nil, nil, &v); err == nil {
+			if err = fc.do(ctx, http.MethodGet, "/api/v1/accounts", nil, nil, &v); err == nil {
 				msg = "Firefly III: the token works"
 			}
 		}
