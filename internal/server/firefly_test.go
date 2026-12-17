@@ -381,6 +381,24 @@ func TestFireflyPaymentSyncAndDelete(t *testing.T) {
 		t.Fatalf("the payment should remember the transaction, got %q", p.FireflyTxRef)
 	}
 
+	// the lease page links the payment to the transaction's page in Firefly
+	lease := a.ok(a.alice, "GET", "/api/v1/leases/"+lid, nil)
+	ps, _ := lease["payments"].([]any)
+	found := false
+	for _, item := range ps {
+		pm := item.(map[string]any)
+		if id(pm) != pid {
+			continue
+		}
+		found = true
+		if pm["firefly_url"] != ff.URL+"/transactions/show/42" {
+			t.Fatalf("firefly_url wrong: %v", pm["firefly_url"])
+		}
+	}
+	if !found {
+		t.Fatal("the payment is not on the lease page")
+	}
+
 	// editing the payment updates its transaction, the account stays
 	out = a.ok(a.alice, "PUT", "/api/v1/payments/"+pid, map[string]any{"date": today(), "amount": 250000, "method": "cash"})
 	if ff1, _ := out["firefly"].(map[string]any); ff1 == nil || ff1["ok"] != true {

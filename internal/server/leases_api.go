@@ -417,7 +417,8 @@ func (s *Server) respondLease(w http.ResponseWriter, r *http.Request, id int64, 
 			p.MoneyURL = moneyBase + "/transactions/" + p.MoneyTxRef
 		}
 		if p.FireflyTxRef != "" && ffBase != "" {
-			p.FireflyURL = ffBase + "/transactions/" + p.FireflyTxRef
+			// Firefly's interface shows a transaction under /transactions/show/<id>.
+			p.FireflyURL = ffBase + "/transactions/show/" + p.FireflyTxRef
 		}
 	}
 	tl, _ := s.store.ListTimeline(ctx, uid, store.TimelineFilter{LeaseID: id, Limit: 200})
