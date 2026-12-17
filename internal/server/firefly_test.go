@@ -408,9 +408,14 @@ func TestFireflyPaymentSyncAndDelete(t *testing.T) {
 	if len(ups) != 1 || ups[0].Amount != "2500.00" || ups[0].DestinationID != "" {
 		t.Fatalf("the update did not reach Firefly right: %+v", ups)
 	}
-	// the update re-sends the same external id
-	if ups[0].ExternalID != "rentals:payment:"+pid {
-		t.Fatalf("the update should keep the external id, got %q", ups[0].ExternalID)
+	// the edit carries the notes, and only date, amount and notes: what was
+	// changed by hand in Firefly (description, category, tags, account) is
+	// not overwritten
+	if !strings.Contains(ups[0].Notes, "*Added by Pocket Rentals*") {
+		t.Fatalf("the update should carry the notes: %+v", ups[0])
+	}
+	if ups[0].Description != "" || ups[0].CategoryID != 0 || len(ups[0].Tags) != 0 || ups[0].ExternalID != "" || ups[0].SourceName != "" {
+		t.Fatalf("the edit should not re-send description, category, tags, external id or source: %+v", ups[0])
 	}
 	p, err = a.st.GetPayment(ctx, uid, n(pid))
 	if err != nil {

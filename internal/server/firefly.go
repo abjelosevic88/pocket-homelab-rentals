@@ -230,12 +230,16 @@ func (s *Server) handleFireflyTags(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// fireflyPaymentTx is the deposit a rent is booked as: the amount on the
-// chosen asset account, the tenant as its source, the tenant and property
-// details in the notes, and the description, category and tags from the
-// person's settings. Firefly renders the notes as markdown: one "- " bullet
-// per line, the disclaimer in italics at the end.
-func fireflyPaymentTx(st store.Settings, p *store.Payment, l *store.Lease) map[string]any {
+// fireflyTxDate is the booking date with the time it was booked: Firefly
+// stores a datetime, and a date alone lands at 00:00:00.
+func fireflyTxDate(p *store.Payment) string {
+	return p.Date + " " + time.Now().Format("15:04:05")
+}
+
+// fireflyPaymentNotes is what a booked rent carries in its notes: the
+// tenant and property details, one "- " bullet per line (Firefly renders
+// them as markdown), the disclaimer in italics at the end.
+func fireflyPaymentNotes(l *store.Lease) string {
 	who := tenantNames(l.Tenants)
 	email, phone := "", ""
 	for _, t := range l.Tenants {
@@ -261,15 +265,21 @@ func fireflyPaymentTx(st store.Settings, p *store.Payment, l *store.Lease) map[s
 	}
 	// a blank line keeps the disclaimer out of the bullet list in markdown
 	lines = append(lines, "", "*Added by Pocket Rentals*")
-	// Firefly stores the date as a datetime: send the booking time with it,
-	// or the transaction lands at 00:00:00.
+	return clip(strings.Join(lines, "\n"), 1000)
+}
+
+// fireflyPaymentTx is the deposit a rent is booked as: the amount on the
+// chosen asset account, the tenant as its source, the tenant and property
+// details in the notes, and the description, category and tags from the
+// person's settings.
+func fireflyPaymentTx(st store.Settings, p *store.Payment, l *store.Lease) map[string]any {
 	tx := map[string]any{
 		"type":        "deposit",
-		"date":        p.Date + " " + time.Now().Format("15:04:05"),
+		"date":        fireflyTxDate(p),
 		"amount":      fireflyAmount(p.Amount),
 		"description": firstNonEmpty(strings.TrimSpace(st.FireflyDescription), DefaultFireflyDescription),
-		"source_name": firstNonEmpty(who, "Tenant"),
-		"notes":       clip(strings.Join(lines, "\n"), 1000),
+		"source_name": firstNonEmpty(tenantNames(l.Tenants), "Tenant"),
+		"notes":       fireflyPaymentNotes(l),
 		"external_id": fmt.Sprintf("rentals:payment:%d", p.ID),
 	}
 	if st.FireflyCategory > 0 {
@@ -312,8 +322,10 @@ func (s *Server) bookFireflyPayment(ctx context.Context, st store.Settings, p *s
 }
 
 // syncPaymentFirefly carries an edited payment over to its Firefly III
-// transaction. The account stays as it was booked: Firefly keeps the fields
-// a request does not send.
+// transaction. Only what the person edits here goes out - date, amount and
+// notes - so the description, category, tags and account stay as they were
+// booked, including anything changed by hand in Firefly: the request merges
+// into the transaction that is there.
 func (s *Server) syncPaymentFirefly(ctx context.Context, st store.Settings, p *store.Payment, l *store.Lease) fireflyResult {
 	if p.FireflyTxRef == "" {
 		return fireflyResult{OK: true, Skipped: true}
@@ -322,7 +334,12 @@ func (s *Server) syncPaymentFirefly(ctx context.Context, st store.Settings, p *s
 	if c == nil {
 		return fireflyResult{Error: "Firefly III is not set up (Settings > Connected apps)"}
 	}
-	body := map[string]any{"transactions": []map[string]any{fireflyPaymentTx(st, p, l)}}
+	tx := map[string]any{
+		"date":   fireflyTxDate(p),
+		"amount": fireflyAmount(p.Amount),
+		"notes":  fireflyPaymentNotes(l),
+	}
+	body := map[string]any{"transactions": []map[string]any{tx}}
 	cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	err := c.do(cctx, http.MethodPut, "/api/v1/transactions/"+p.FireflyTxRef, nil, body, nil)
