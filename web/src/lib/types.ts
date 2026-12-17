@@ -16,7 +16,7 @@ export type Settings = ConnFields & {
   repair_tasks: boolean; calendar_sync: boolean; home_log: boolean; mail_from: string; repair_form: string; reminder_text: string; invoice_rent: boolean; ai_help: boolean
   notify_digest: boolean; notify_hour: number
   notify_url: string; notify_format: string; notify_configured: boolean
-  firefly_url: string; firefly_token: string; firefly_configured: boolean
+  firefly_url: string; firefly_public_url: string; firefly_token: string; firefly_configured: boolean
   firefly_description: string; firefly_category: number; firefly_tags: string[]
   ai_provider: 'auto' | 'pocket' | 'openai'; ai_pocket_model: string; openai_api_key: string; openai_model: string; openai_base_url: string
   setup_complete: boolean; base_url: string; demo: boolean

@@ -162,6 +162,13 @@ func TestFireflyConnection(t *testing.T) {
 	if st["firefly_url"] != ff.URL {
 		t.Fatalf("expected the trailing slash trimmed, got %v", st["firefly_url"])
 	}
+	// the optional public URL is kept as it is: the app's Firefly links use
+	// it when the instance URL is an internal address
+	a.ok(a.alice, "PUT", "/api/v1/settings", map[string]any{"firefly_public_url": "https://firefly.example.net"})
+	st = a.ok(a.alice, "GET", "/api/v1/settings", nil)
+	if st["firefly_public_url"] != "https://firefly.example.net" {
+		t.Fatalf("the public URL should be kept, got %v", st["firefly_public_url"])
+	}
 	if tok, _ := st["firefly_token"].(string); tok == "secret-token" {
 		t.Fatal("the token must come back masked")
 	}
@@ -393,6 +400,26 @@ func TestFireflyPaymentSyncAndDelete(t *testing.T) {
 		found = true
 		if pm["firefly_url"] != ff.URL+"/transactions/show/42" {
 			t.Fatalf("firefly_url wrong: %v", pm["firefly_url"])
+		}
+	}
+	if !found {
+		t.Fatal("the payment is not on the lease page")
+	}
+
+	// the links follow a public URL when one is set, so they open in the
+	// browser even when the instance URL is an internal address
+	a.ok(a.alice, "PUT", "/api/v1/settings", map[string]any{"firefly_public_url": "https://firefly.example.net"})
+	lease = a.ok(a.alice, "GET", "/api/v1/leases/"+lid, nil)
+	ps, _ = lease["payments"].([]any)
+	found = false
+	for _, item := range ps {
+		pm := item.(map[string]any)
+		if id(pm) != pid {
+			continue
+		}
+		found = true
+		if pm["firefly_url"] != "https://firefly.example.net/transactions/show/42" {
+			t.Fatalf("firefly_url should follow the public URL: %v", pm["firefly_url"])
 		}
 	}
 	if !found {

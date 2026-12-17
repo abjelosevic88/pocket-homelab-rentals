@@ -411,7 +411,10 @@ func (s *Server) respondLease(w http.ResponseWriter, r *http.Request, id int64, 
 		return
 	}
 	moneyBase := s.siblingLink(ctx, uid, appMoney, "")
-	ffBase := strings.TrimRight(s.settingsOf(ctx, uid).Conns["firefly"].URL, "/")
+	// the links open in a browser: the public URL when one is set, since
+	// the instance URL can be an internal address a browser cannot reach
+	ffConn := s.settingsOf(ctx, uid).Conns["firefly"]
+	ffBase := strings.TrimRight(firstNonEmpty(ffConn.PublicURL, ffConn.URL), "/")
 	for _, p := range ps {
 		if p.MoneyTxRef != "" && moneyBase != "" {
 			p.MoneyURL = moneyBase + "/transactions/" + p.MoneyTxRef

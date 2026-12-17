@@ -58,6 +58,7 @@ func (s *Server) publicSettings(ctx context.Context, u *store.User, st store.Set
 	}
 	fc := st.Conns["firefly"]
 	out["firefly_url"] = fc.URL
+	out["firefly_public_url"] = fc.PublicURL
 	out["firefly_token"] = mask(fc.Token)
 	out["firefly_configured"] = fc.URL != "" && fc.Token != ""
 	out["firefly_description"] = firstNonEmpty(strings.TrimSpace(st.FireflyDescription), DefaultFireflyDescription)
@@ -220,10 +221,11 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	// Firefly III is no Pocket app: its connection is direct only (instance
 	// URL + personal access token), stored under its own key in Conns.
-	if keys["firefly_url"] || keys["firefly_token"] {
+	if keys["firefly_url"] || keys["firefly_token"] || keys["firefly_public_url"] {
 		c := cur.Conns["firefly"]
 		url("firefly_url", &c.URL, inMap["firefly_url"])
 		secret("firefly_token", &c.Token, inMap["firefly_token"])
+		url("firefly_public_url", &c.PublicURL, inMap["firefly_public_url"])
 		c.Mode = modeDirect
 		cur.Conns["firefly"] = c
 	}

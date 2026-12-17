@@ -264,11 +264,12 @@ function Integrations() {
         <Connection app="Firefly III" mode="direct" via={f.firefly_configured ? 'direct' : ''} detail="" core={false} noModes
           hasToken={!!f.firefly_token}
           onMode={() => {}}
-          onDisconnect={() => save({ firefly_url: '', firefly_token: '' })}
+          onDisconnect={() => save({ firefly_url: '', firefly_token: '', firefly_public_url: '' })}
           test={<><button type="button" className="btn sm" onClick={() => run('firefly', f.firefly_url, f.firefly_token)}>Test connection</button>{status('firefly')}</>}
           direct={<div className="two-col tight">
             <Field label="URL" help="Inside Docker use http://host.docker.internal:8086 or the service name."><input value={f.firefly_url} onChange={e => set('firefly_url', e.target.value)} placeholder="http://host.docker.internal:8086" /></Field>
             <Field label="Personal access token" help="Firefly III > Profile > Edit profile > OAuth > Create new Personal Access Token."><input value={f.firefly_token} onChange={e => set('firefly_token', e.target.value)} autoComplete="off" /></Field>
+            <Field label="Public URL" help="Optional. The address your browser opens Firefly III at, when the URL above is an internal one. Links to booked transactions use it when set."><input value={f.firefly_public_url || ''} onChange={e => set('firefly_public_url', e.target.value)} placeholder="https://firefly.example.net" /></Field>
           </div>} />
         {ffOn && <div className="stack" style={{ marginTop: 12 }}>
           <div className="two-col tight">
