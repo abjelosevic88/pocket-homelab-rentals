@@ -259,7 +259,7 @@ function Integrations() {
           </Section>
         )
       })}
-      <Section title="Firefly III - your budget and bills" icon="chart" sub="Connect your own Firefly III instance with its URL and a personal access token."
+      <Section title="Firefly III" icon="chart" sub="Connect your own Firefly III instance with its URL and a personal access token."
         actions={connBadge('direct', f.firefly_configured ? 'direct' : '')}>
         <Connection app="Firefly III" mode="direct" via={f.firefly_configured ? 'direct' : ''} detail="" core={false} noModes
           hasToken={!!f.firefly_token}
