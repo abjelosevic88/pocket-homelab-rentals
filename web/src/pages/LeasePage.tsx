@@ -43,7 +43,7 @@ export default function LeasePage() {
   const hidden = charges.length - shown.length
   const active = l.status === 'active'
   const waive = async (c: Charge, v: boolean) => { try { await api.put(`${V1}/charges/${c.id}`, { waived: v }); reload(); announceChange() } catch (e) { toast(errMsg(e), 'err') } }
-  const delPayment = async (p: Payment) => { try { await api.del(`${V1}/payments/${p.id}${p.money_tx_ref && !p.money_found ? '?money=1' : ''}`); reload(); announceChange() } catch (e) { toast(errMsg(e), 'err') } }
+  const delPayment = async (p: Payment) => { const q = [p.money_tx_ref && !p.money_found ? 'money=1' : '', p.firefly_tx_ref ? 'firefly=1' : ''].filter(Boolean); try { const r = await api.del<{ money?: { ok: boolean; error?: string }; firefly?: { ok: boolean; error?: string } }>(`${V1}/payments/${p.id}${q.length ? '?' + q.join('&') : ''}`); if (r.money && !r.money.ok) toast(`Deleted here; Pocket Money: ${r.money.error}`, 'err'); if (r.firefly && !r.firefly.ok) toast(`Deleted here; Firefly III: ${r.firefly.error}`, 'err'); reload(); announceChange() } catch (e) { toast(errMsg(e), 'err') } }
   const bookPayment = async (p: Payment) => { try { const r = await api.post<{ ok: boolean; error?: string; account?: string }>(`${V1}/payments/${p.id}/money`, {}); if (r.ok) toast(`Booked on ${r.account || 'your account'}`); else toast(r.error || 'Not booked', 'err'); reload() } catch (e) { toast(errMsg(e), 'err') } }
   const money = appState('money', 'transactions:write')
   const more: MenuItem[] = [
@@ -112,17 +112,21 @@ export default function LeasePage() {
             {hidden > 0 && <div className="pad"><button type="button" className="btn ghost sm" onClick={() => setShowAll(true)}>Show {hidden} earlier, all paid</button></div>}
           </Card>
           <Card title="Payments" flush>
-            {data.payments.length === 0 ? <p className="muted pad">No payments yet.</p> : <ul className="list">{[...data.payments].reverse().slice(0, showAll ? 500 : 12).map(p => (
+            {data.payments.length === 0 ? <p className="muted pad">No payments yet.</p> : <ul className="list">{[...data.payments].reverse().slice(0, showAll ? 500 : 12).map(p => {
+              const delWhere = [p.money_tx_ref && !p.money_found ? 'Pocket Money' : '', p.firefly_tx_ref ? 'Firefly III' : ''].filter(Boolean).join(' and ')
+              return (
               <li key={p.id} className="list-row">
                 <span className="list-ico st-done"><Icon name="wallet" size={15} /></span>
                 <span className="row-main grow"><span className="row-title">{fmtDate(p.date)}</span><span className="muted small ellipsis">{p.method}{p.note ? ` · ${p.note}` : ''}{p.source_app ? ` · from Pocket ${p.source_app}` : ''}</span></span>
                 {p.money_url ? <a href={p.money_url} target="_blank" rel="noreferrer" className="pill st-ok" title={p.money_found ? 'Found in Pocket Money' : 'Booked in Pocket Money'}><Icon name="wallet" size={11} />Money</a> : null}
+                {p.firefly_url ? <a href={p.firefly_url} target="_blank" rel="noreferrer" className="pill st-ok" title="Booked in Firefly III"><Icon name="chart" size={11} />Firefly</a> : null}
                 <span className="row-amount tnum"><b>{fmtMoney(p.amount, p.currency)}</b></span>
                 <MenuButton label="Payment" className="btn ghost icon-only sm" align="right" items={[
                   ...(!p.money_tx_ref ? [{ label: 'Book it in Pocket Money', icon: 'wallet', disabled: !money.ok, onSelect: () => bookPayment(p) }] : []),
-                  { label: p.money_tx_ref && !p.money_found ? 'Delete (here and in Pocket Money)' : 'Delete', icon: 'trash', danger: true, onSelect: () => delPayment(p) },
+                  { label: delWhere ? `Delete (here and in ${delWhere})` : 'Delete', icon: 'trash', danger: true, onSelect: () => delPayment(p) },
                 ]}><Icon name="more" size={14} /></MenuButton>
-              </li>))}</ul>}
+              </li>)
+            })}</ul>}
           </Card>
           <Card title="What happened"><Timeline entries={data.timeline} onAdd={async e => { await api.post(`${V1}/entries`, { ...e, lease_id: l.id }); reload() }} onDelete={async eid => { await api.del(`${V1}/entries/${eid}`); reload() }} /></Card>
         </div>

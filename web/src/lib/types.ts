@@ -16,6 +16,8 @@ export type Settings = ConnFields & {
   repair_tasks: boolean; calendar_sync: boolean; home_log: boolean; mail_from: string; repair_form: string; reminder_text: string; invoice_rent: boolean; ai_help: boolean
   notify_digest: boolean; notify_hour: number
   notify_url: string; notify_format: string; notify_configured: boolean
+  firefly_url: string; firefly_public_url: string; firefly_token: string; firefly_configured: boolean
+  firefly_description: string; firefly_category: number; firefly_tags: string[]
   ai_provider: 'auto' | 'pocket' | 'openai'; ai_pocket_model: string; openai_api_key: string; openai_model: string; openai_base_url: string
   setup_complete: boolean; base_url: string; demo: boolean
 }
@@ -56,7 +58,7 @@ export interface Charge {
   amount: number; currency: string; waived: boolean; invoice_ref: string; note: string; created_at: string; paid: number; state: ChargeState; paid_on?: string
 }
 
-export interface Payment { id: number; lease_id: number; date: string; amount: number; currency: string; method: 'bank' | 'cash' | 'card' | 'other'; note: string; money_tx_ref: string; money_found: boolean; source_app: string; created_at: string; money_url?: string }
+export interface Payment { id: number; lease_id: number; date: string; amount: number; currency: string; method: 'bank' | 'cash' | 'card' | 'other'; note: string; money_tx_ref: string; money_found: boolean; firefly_tx_ref: string; source_app: string; created_at: string; money_url?: string; firefly_url?: string }
 
 export type Priority = 'low' | 'normal' | 'urgent'
 export type RequestStatus = 'new' | 'planned' | 'in_progress' | 'waiting' | 'done' | 'cancelled'

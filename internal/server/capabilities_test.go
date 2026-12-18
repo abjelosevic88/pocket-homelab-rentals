@@ -148,7 +148,7 @@ func TestPocketSearch(t *testing.T) {
 	}
 	// a tenant before the lease that carries the name; contact details as /search shows them
 	got = find(a.alice, "ana")
-	if len(got) != 2 || got[0]["kind"] != "tenant" || got[0]["id"] != "tenant:"+tid || got[0]["title"] != "Ana Marić" || got[0]["snippet"] != "ana@example.com" ||
+	if len(got) != 2 || got[0]["kind"] != "tenant" || got[0]["id"] != "tenant:"+tid || got[0]["title"] != "Ana Marić" || got[0]["snippet"] != "ana@example.com · +385 91 234 5678" ||
 		got[0]["url"] != "/tenants/"+tid || got[1]["kind"] != "lease" {
 		t.Fatalf("ana: %v", got)
 	}

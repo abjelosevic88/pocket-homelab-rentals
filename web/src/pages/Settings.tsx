@@ -231,6 +231,9 @@ function Integrations() {
   const { f, setF, save, busy } = useSettingsForm()
   const { run, status } = useTester()
   const { data: states } = useAsync(() => api.get<{ apps: AppState[] }>(`${V1}/apps`).then(r => r.apps).catch(() => [] as AppState[]), [f?.contacts_mode, f?.money_mode, f?.sign_mode, f?.calendar_mode, f?.tasks_mode, f?.notes_mode, f?.mail_mode, f?.invoicing_mode, f?.documents_mode, f?.home_mode, f?.forms_mode])
+  const ffOn = !!f && f.firefly_configured
+  const { data: ffCats } = useAsync(() => ffOn ? api.get<{ id: string; name: string }[]>(`${V1}/firefly/categories`).catch(() => []) : Promise.resolve([]), [ffOn])
+  const { data: ffTags } = useAsync(() => ffOn ? api.get<{ id: string; name: string }[]>(`${V1}/firefly/tags`).catch(() => []) : Promise.resolve([]), [ffOn])
   if (!f) return <Loading />
   const coreOn = f.core_configured && f.core_registered !== false
   const eff = (m: ConnMode): ConnMode => !coreOn && m === 'core' ? 'off' : m
@@ -256,6 +259,33 @@ function Integrations() {
           </Section>
         )
       })}
+      <Section title="Firefly III" icon="chart" sub="Connect your own Firefly III instance with its URL and a personal access token."
+        actions={connBadge('direct', f.firefly_configured ? 'direct' : '')}>
+        <Connection app="Firefly III" mode="direct" via={f.firefly_configured ? 'direct' : ''} detail="" core={false} noModes
+          hasToken={!!f.firefly_token}
+          onMode={() => {}}
+          onDisconnect={() => save({ firefly_url: '', firefly_token: '', firefly_public_url: '' })}
+          test={<><button type="button" className="btn sm" onClick={() => run('firefly', f.firefly_url, f.firefly_token)}>Test connection</button>{status('firefly')}</>}
+          direct={<div className="two-col tight">
+            <Field label="URL" help="Inside Docker use http://host.docker.internal:8086 or the service name."><input value={f.firefly_url} onChange={e => set('firefly_url', e.target.value)} placeholder="http://host.docker.internal:8086" /></Field>
+            <Field label="Personal access token" help="Firefly III > Profile > Edit profile > OAuth > Create new Personal Access Token."><input value={f.firefly_token} onChange={e => set('firefly_token', e.target.value)} autoComplete="off" /></Field>
+            <Field label="Public URL" help="Optional. The address your browser opens Firefly III at, when the URL above is an internal one. Links to booked transactions use it when set."><input value={f.firefly_public_url || ''} onChange={e => set('firefly_public_url', e.target.value)} placeholder="https://firefly.example.net" /></Field>
+          </div>} />
+        {ffOn && <div className="stack" style={{ marginTop: 12 }}>
+          <div className="two-col tight">
+            <Field label="Description" help="The description on every rent booked in Firefly III."><input value={f.firefly_description || ''} onChange={e => set('firefly_description', e.target.value)} /></Field>
+            <Field label="Category" group help="Booked rent is put in this category."><Select ariaLabel="Firefly category" value={f.firefly_category ? String(f.firefly_category) : ''} onChange={v => setF({ ...f, firefly_category: Number(v) || 0 })} placeholder="Select a category" clearLabel="No category" options={(ffCats || []).map(c => ({ value: c.id, label: c.name }))} /></Field>
+          </div>
+          <Field label="Tags" group help="Booked rent gets these tags.">
+            <div className="stack tight">
+              {(f.firefly_tags || []).length > 0 && <div className="chips">{(f.firefly_tags || []).map(t => (
+                <span key={t} className="chip">{t}<button type="button" className="chip-x" aria-label={`Remove ${t}`} onClick={() => setF({ ...f, firefly_tags: (f.firefly_tags || []).filter(x => x !== t) })}>×</button></span>
+              ))}</div>}
+              <Select ariaLabel="Add a tag" value="" onChange={v => setF({ ...f, firefly_tags: [...(f.firefly_tags || []), v] })} placeholder="Select a tag" options={(ffTags || []).filter(x => !(f.firefly_tags || []).includes(x.name)).map(x => ({ value: x.name, label: x.name }))} />
+            </div>
+          </Field>
+        </div>}
+      </Section>
       <Section title="Other Pocket apps" icon="layers" sub="Rentals offers your rentals to the rest of the box through Pocket Core: Pocket Contacts shows on a tenant’s card where they rent and what they owe, Pocket Day writes rent in and repairs into your journal, Pocket Search finds places, leases and tenants, Pocket Renewals reminds you of lease ends, Pocket AI tells you what is due and reports repairs when you ask, and Pocket Flows can start a flow when rent is late. Switched off until you allow them in Pocket Core → Links.">
         <dl className="set-dl">
           <div><dt>rentals:read</dt><dd className="muted">Your places, units, tenants and leases, rent due, paid and late, repairs, inspections and the year’s totals.</dd></div>
@@ -306,9 +336,9 @@ function AITab() {
   )
 }
 
-function Connection({ app, mode: saved, via, detail, core, onMode, onDisconnect, hasToken, test, direct }: {
+function Connection({ app, mode: saved, via, detail, core, onMode, onDisconnect, hasToken, test, direct, noModes }: {
   app: string; mode: ConnMode; via: string; detail: string; core: boolean; onMode: (m: ConnMode) => void; onDisconnect: () => void
-  hasToken: boolean; test: React.ReactNode; direct: React.ReactNode
+  hasToken: boolean; test: React.ReactNode; direct: React.ReactNode; noModes?: boolean
 }) {
   const [advanced, setAdvanced] = useState(saved === 'direct')
   const mode: ConnMode = !core && saved === 'core' ? 'off' : saved
@@ -319,16 +349,16 @@ function Connection({ app, mode: saved, via, detail, core, onMode, onDisconnect,
     : (ok ? `Direct connection with your own ${app} URL and token; use Test connection to check it.` : `Not connected: ${detail || 'add the URL and a token'}.`)
   return (
     <div className="conn-block">
-      <div className="conn-mode">
+      {!noModes && <div className="conn-mode">
         <Segmented size="sm" value={mode} onChange={m => onMode(m as ConnMode)} options={[
           { value: 'core', label: 'Pocket Core', title: core ? 'Through Pocket Core: per person, nothing to paste' : 'Needs Pocket Core: there is none on this box', disabled: !core },
           ...(showDirect ? [{ value: 'direct', label: 'Direct', title: 'Your own URL and API token' }] : []),
           { value: 'off', label: 'Off' },
         ]} />
         {!showDirect && <button type="button" className="conn-advanced" onClick={() => setAdvanced(true)}>Advanced: connect directly with a URL and key</button>}
-      </div>
+      </div>}
       <div className={`conn-status ${mode === 'off' ? '' : ok ? 'ok' : 'bad'}`}><span className="dot" />{line}</div>
-      {mode === 'direct' && <>
+      {(noModes || mode === 'direct') && <>
         {direct}
         <div className="row wrap">{test}{hasToken && <button type="button" className="btn sm ghost danger-text" onClick={onDisconnect} title="Remove the saved URL and token">Disconnect</button>}</div>
       </>}

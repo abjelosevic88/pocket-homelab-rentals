@@ -411,9 +411,17 @@ func (s *Server) respondLease(w http.ResponseWriter, r *http.Request, id int64, 
 		return
 	}
 	moneyBase := s.siblingLink(ctx, uid, appMoney, "")
+	// the links open in a browser: the public URL when one is set, since
+	// the instance URL can be an internal address a browser cannot reach
+	ffConn := s.settingsOf(ctx, uid).Conns["firefly"]
+	ffBase := strings.TrimRight(firstNonEmpty(ffConn.PublicURL, ffConn.URL), "/")
 	for _, p := range ps {
 		if p.MoneyTxRef != "" && moneyBase != "" {
 			p.MoneyURL = moneyBase + "/transactions/" + p.MoneyTxRef
+		}
+		if p.FireflyTxRef != "" && ffBase != "" {
+			// Firefly's interface shows a transaction under /transactions/show/<id>.
+			p.FireflyURL = ffBase + "/transactions/show/" + p.FireflyTxRef
 		}
 	}
 	tl, _ := s.store.ListTimeline(ctx, uid, store.TimelineFilter{LeaseID: id, Limit: 200})
@@ -766,14 +774,15 @@ func (s *Server) handleDeleteCharge(w http.ResponseWriter, r *http.Request) {
 // ---- payments ----
 
 type paymentIn struct {
-	Date       *string `json:"date"`
-	Amount     *int64  `json:"amount"`
-	Method     *string `json:"method"`
-	Note       *string `json:"note"`
-	Money      *bool   `json:"money"`        // book it in Pocket Money (default: the setting)
-	AccountID  int64   `json:"account_id"`   // the account to book it on
-	MoneyTxRef *string `json:"money_tx_ref"` // or: it is this transaction already in Pocket Money
-	ClientKey  string  `json:"client_key"`
+	Date           *string `json:"date"`
+	Amount         *int64  `json:"amount"`
+	Method         *string `json:"method"`
+	Note           *string `json:"note"`
+	Money          *bool   `json:"money"`           // book it in Pocket Money (default: the setting)
+	AccountID      int64   `json:"account_id"`      // the account to book it on
+	FireflyAccount string  `json:"firefly_account"` // the Firefly III asset account to book a deposit on
+	MoneyTxRef     *string `json:"money_tx_ref"`    // or: it is this transaction already in Pocket Money
+	ClientKey      string  `json:"client_key"`
 }
 
 func (in paymentIn) apply(p *store.Payment) error {
@@ -849,6 +858,9 @@ func (s *Server) addPayment(ctx context.Context, uid int64, l *store.Lease, in p
 	if !p.MoneyFound && book && app == "" {
 		out["money"] = s.bookPayment(ctx, uid, p, l, in.AccountID)
 	}
+	if ff := strings.TrimSpace(in.FireflyAccount); ff != "" && app == "" {
+		out["firefly"] = s.bookFireflyPayment(ctx, st, p, l, ff)
+	}
 	full, _, _, err := s.leaseFull(ctx, uid, l.ID)
 	if err == nil {
 		s.ensureLease(ctx, full)
@@ -881,9 +893,14 @@ func (s *Server) handleUpdatePayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"payment": p}
-	if p.MoneyTxRef != "" && !p.MoneyFound {
+	if (p.MoneyTxRef != "" && !p.MoneyFound) || p.FireflyTxRef != "" {
 		if l, err := s.store.GetLease(ctx, uid, p.LeaseID); err == nil {
-			out["money"] = s.syncPaymentMoney(ctx, uid, p, l)
+			if p.MoneyTxRef != "" && !p.MoneyFound {
+				out["money"] = s.syncPaymentMoney(ctx, uid, p, l)
+			}
+			if p.FireflyTxRef != "" {
+				out["firefly"] = s.syncPaymentFirefly(ctx, s.settingsOf(ctx, uid), p, l)
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -900,6 +917,9 @@ func (s *Server) handleDeletePayment(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"deleted": true}
 	if p.MoneyTxRef != "" && !p.MoneyFound && queryBool(r, "money") {
 		out["money"] = s.unbookTx(ctx, uid, p.MoneyTxRef)
+	}
+	if p.FireflyTxRef != "" && queryBool(r, "firefly") {
+		out["firefly"] = s.unbookFirefly(ctx, s.settingsOf(ctx, uid), p.FireflyTxRef)
 	}
 	if err := s.store.DeletePayment(ctx, uid, p.ID); err != nil {
 		s.fail(w, err, "payment")
